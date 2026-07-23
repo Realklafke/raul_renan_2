@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+  <title>Central de Iluminação IoT Pro</title>
+  <!-- Paho MQTT via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+  <style>
+    /* Reset & base */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: linear-gradient(145deg, #e2f0ff 0%, #f5faff 70%, #ffffff 100%);
+      padding: 1.5rem;
+      margin: 0;
+    }
+
+    /* Card principal com Glassmorphism */
+    .glass-card {
+      width: 100%;
+      max-width: 640px;
+      background: rgba(255, 255, 255, 0.45);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: 2rem;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      box-shadow: 0 20px 40px -12px rgba(0, 30, 60, 0.15), 0 8px 24px -6px rgba(0, 20, 40, 0.05);
+      padding: 2rem 1.75rem;
+      transition: all 0.2s ease;
+    }
+
+    /* Cabeçalho */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .header-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .header-title {
+      font-size: 1.6rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: #0a2540;
+      line-height: 1.2;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .header-title .badge {
+      font-size: 0.6rem;
+      background: rgba(26, 51, 74, 0.08);
+      padding: 0.2rem 0.6rem;
+      border-radius: 20px;
+      font-weight: 500;
+      color: #1a334a;
+      letter-spacing: 0.3px;
+    }
+
+    .header-sub {
+      font-size: 0.85rem;
+      font-weight: 400;
+      color: #2c4a6e;
+      opacity: 0.8;
+      letter-spacing: 0.3px;
+    }
+
+    /* Status pill */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: rgba(255, 255, 255, 0.3);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      padding: 0.4rem 1rem 0.4rem 0.8rem;
+      border-radius: 40px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: #1a334a;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      background: #f5b042;
+      box-shadow: 0 0 6px rgba(245, 176, 66, 0.5);
+      transition: background 0.25s ease, box-shadow 0.3s ease;
+    }
+
+    .status-dot.online {
+      background: #20b882;
+      box-shadow: 0 0 10px #20b882aa;
+    }
+
+    .status-dot.offline {
+      background: #d65b5b;
+      box-shadow: 0 0 8px #d65b5baa;
+    }
+
+    .status-dot.pulsing {
+      animation: pulse-dot 1.4s infinite ease-in-out;
+    }
+
+    @keyframes pulse-dot {
+      0% { opacity: 0.6; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.2); }
+      100% { opacity: 0.6; transform: scale(0.9); }
+    }
+
+    /* Tópico */
+    .topic-section {
+      margin: 1.2rem 0 1.5rem 0;
+    }
+
+    .topic-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: #2c4a6e;
+      opacity: 0.7;
+      margin-bottom: 0.4rem;
+    }
+
+    .topic-input {
+      width: 100%;
+      padding: 0.7rem 1rem;
+      border-radius: 60px;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      background: rgba(255, 255, 255, 0.4);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      font-size: 0.95rem;
+      font-weight: 450;
+      color: #0a2540;
+      outline: none;
+      transition: all 0.2s ease;
+      box-shadow: inset 0 1px 4px rgba(0,0,0,0.02);
+    }
+
+    .topic-input:focus {
+      border-color: #6b9fd8;
+      background: rgba(255, 255, 255, 0.7);
+      box-shadow: 0 0 0 3px rgba(67, 130, 200, 0.15);
+    }
+
+    /* Grid de informações */
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin: 1.2rem 0 1.5rem 0;
+    }
+
+    .info-card {
+      background: rgba(255, 255, 255, 0.3);
+      backdrop-filter: blur(4px);
+      border-radius: 1rem;
+      padding: 0.8rem 1rem;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      transition: all 0.2s ease;
+    }
+
+    .info-card .label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #2c4a6e;
+      opacity: 0.6;
+      font-weight: 600;
+    }
+
+    .info-card .value {
+      font-size: 1.1rem;
+      font-weight: 500;
+      color: #0a2540;
+      margin-top: 0.2rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .info-card .value .highlight {
+      font-size: 0.7rem;
+      background: rgba(26, 51, 74, 0.06);
+      padding: 0.1rem 0.5rem;
+      border-radius: 12px;
+      font-weight: 400;
+    }
+
+    /* LED preview */
+    .led-preview {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin: 1.5rem 0 2rem 0;
+      padding: 1.5rem;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 1.5rem;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .led-circle {
+      width: 130px;
+      height: 130px;
+      border-radius: 50%;
+      background: #d3dfe9;
+      box-shadow: inset 0 -4px 8px rgba(0,0,0,0.02), 0 8px 16px rgba(0,20,40,0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.1), box-shadow 0.5s ease, transform 0.2s ease;
+      transform: scale(1);
+      margin-bottom: 0.8rem;
+      position: relative;
+    }
+
+    .led-circle.active {
+      background: #1b8cff;
+      box-shadow: 0 0 30px #1b8cffcc, 0 0 60px #1b8cff66, 0 0 100px #1b8cff33;
+      animation: glow-pulse 2.4s infinite alternate ease-in-out;
+    }
+
+    @keyframes glow-pulse {
+      0% { box-shadow: 0 0 20px #1b8cffcc, 0 0 50px #1b8cff55, 0 0 80px #1b8cff22; }
+      100% { box-shadow: 0 0 40px #4aa3ff, 0 0 80px #4aa3ff77, 0 0 120px #4aa3ff33; }
+    }
+
+    .led-circle .led-icon {
+      font-size: 3rem;
+      opacity: 0.3;
+      transition: all 0.3s ease;
+    }
+
+    .led-circle.active .led-icon {
+      opacity: 1;
+      filter: brightness(0) invert(1);
+    }
+
+    .led-label {
+      font-size: 1rem;
+      font-weight: 450;
+      color: #1f405e;
+      letter-spacing: 0.3px;
+      transition: color 0.3s ease;
+    }
+
+    .led-label.active {
+      color: #0e3b6b;
+      font-weight: 500;
+    }
+
+    /* Botões */
+    .action-buttons {
+      display: flex;
+      gap: 1rem;
+      margin-top: 0.5rem;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      flex: 1;
+      min-width: 120px;
+      padding: 0.9rem 1.2rem;
+      border-radius: 60px;
+      border: none;
+      font-size: 1rem;
+      font-weight: 550;
+      letter-spacing: 0.4px;
+      color: #fff;
+      background: #b0c8dd;
+      box-shadow: 0 4px 12px rgba(0, 20, 40, 0.04);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      transform: scale(1);
+      opacity: 0.7;
+      pointer-events: none;
+      backdrop-filter: blur(2px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .btn.enabled {
+      opacity: 1;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .btn:active {
+      transform: scale(0.95);
+    }
+
+    .btn-on {
+      background: linear-gradient(145deg, #3ba07c, #2c8b6a);
+      box-shadow: 0 6px 14px rgba(44, 139, 106, 0.25);
+    }
+    .btn-on.enabled:hover {
+      background: linear-gradient(145deg, #48b38b, #2f9b75);
+      box-shadow: 0 8px 18px rgba(44, 139, 106, 0.3);
+    }
+
+    .btn-off {
+      background: linear-gradient(145deg, #b07a7a, #9a6464);
+      box-shadow: 0 6px 14px rgba(154, 100, 100, 0.2);
+    }
+    .btn-off.enabled:hover {
+      background: linear-gradient(145deg, #c28a8a, #a86f6f);
+      box-shadow: 0 8px 18px rgba(154, 100, 100, 0.25);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      pointer-events: none;
+      filter: grayscale(0.2);
+    }
+
+    /* Log de mensagens */
+    .log-section {
+      margin-top: 1.5rem;
+      padding-top: 1.2rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+
+    .log-header .label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #2c4a6e;
+      opacity: 0.6;
+      font-weight: 600;
+    }
+
+    .log-header .clear-btn {
+      background: none;
+      border: none;
+      color: #2c4a6e;
+      opacity: 0.4;
+      cursor: pointer;
+      font-size: 0.7rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 12px;
+      transition: all 0.2s ease;
+    }
+
+    .log-header .clear-btn:hover {
+      opacity: 0.8;
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .log-container {
+      max-height: 120px;
+      overflow-y: auto;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 0.8rem;
+      padding: 0.5rem 0.8rem;
+      font-size: 0.75rem;
+      font-family: 'SF Mono', 'Courier New', monospace;
+      color: #1a334a;
+      scroll-behavior: smooth;
+    }
+
+    .log-container::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .log-container::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+    }
+
+    .log-container::-webkit-scrollbar-thumb {
+      background: rgba(26, 51, 74, 0.2);
+      border-radius: 10px;
+    }
+
+    .log-entry {
+      padding: 0.2rem 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      gap: 0.6rem;
+      align-items: baseline;
+    }
+
+    .log-entry .time {
+      color: #4a6a8a;
+      opacity: 0.6;
+      font-size: 0.65rem;
+      min-width: 60px;
+    }
+
+    .log-entry .msg {
+      color: #0a2540;
+      word-break: break-all;
+    }
+
+    .log-entry .msg.publish {
+      color: #2c8b6a;
+    }
+
+    .log-entry .msg.receive {
+      color: #1b6bb0;
+    }
+
+    /* Responsividade */
+    @media (max-width: 520px) {
+      .glass-card {
+        padding: 1.5rem 1rem;
+      }
+      .header-title {
+        font-size: 1.3rem;
+      }
+      .status-pill {
+        font-size: 0.7rem;
+        padding: 0.3rem 0.8rem 0.3rem 0.6rem;
+      }
+      .info-grid {
+        grid-template-columns: 1fr;
+        gap: 0.6rem;
+      }
+      .led-circle {
+        width: 100px;
+        height: 100px;
+      }
+      .btn {
+        min-width: 90px;
+        padding: 0.7rem 0.8rem;
+        font-size: 0.9rem;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .status-pill {
+        align-self: flex-start;
+      }
+    }
+
+    /* utils */
+    .mt-1 { margin-top: 0.25rem; }
+    .mb-1 { margin-bottom: 0.25rem; }
+    .text-center { text-align: center; }
+    .flex { display: flex; }
+    .gap-2 { gap: 0.5rem; }
+  </style>
+</head>
+<body>
+
+<div class="glass-card" role="main">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-title-group">
+      <h1 class="header-title">
+        💡 Central IoT
+        <span class="badge">PRO</span>
+      </h1>
+      <span class="header-sub">Controle de Hardware — Porta 13</span>
+    </div>
+    <div class="status-pill" id="statusPill">
+      <span class="status-dot pulsing" id="statusDot"></span>
+      <span id="statusText">Sincronizando...</span>
+    </div>
+  </div>
+
+  <!-- Tópico -->
+  <div class="topic-section">
+    <label class="topic-label" for="topicInput">
+      <span>📡 Tópico MQTT</span>
+      <span id="subStatus" style="font-size:0.65rem; font-weight:400; opacity:0.5;">assinado</span>
+    </label>
+    <input class="topic-input" id="topicInput" type="text" value="gerry_sanchez_led_exclusivo/arduino" spellcheck="false">
+  </div>
+
+  <!-- Grid de informações -->
+  <div class="info-grid">
+    <div class="info-card">
+      <div class="label">📊 Estado do LED</div>
+      <div class="value" id="ledStateDisplay">
+        <span>Desligado</span>
+        <span class="highlight" id="stateBadge">OFF</span>
+      </div>
+    </div>
+    <div class="info-card">
+      <div class="label">🆔 Client ID</div>
+      <div class="value" id="clientIdDisplay" style="font-size:0.8rem; font-weight:400;">
+        <span>carregando...</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- LED preview -->
+  <div class="led-preview">
+    <div class="led-circle" id="ledCircle">
+      <span class="led-icon">💡</span>
+    </div>
+    <span class="led-label" id="ledLabel">Dispositivo Inativo</span>
+  </div>
+
+  <!-- Botões -->
+  <div class="action-buttons">
+    <button class="btn btn-on" id="btnOn">🔛 LIGAR</button>
+    <button class="btn btn-off" id="btnOff">⏻ DESLIGAR</button>
+  </div>
+
+  <!-- Log de mensagens -->
+  <div class="log-section">
+    <div class="log-header">
+      <span class="label">📋 Histórico de Mensagens</span>
+      <button class="clear-btn" id="clearLog">Limpar</button>
+    </div>
+    <div class="log-container" id="logContainer">
+      <div class="log-entry">
+        <span class="time">─</span>
+        <span class="msg" style="opacity:0.4;">Aguardando mensagens...</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function() {
+    "use strict";
+
+    // Elementos DOM
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const ledCircle = document.getElementById('ledCircle');
+    const ledLabel = document.getElementById('ledLabel');
+    const ledStateDisplay = document.getElementById('ledStateDisplay');
+    const stateBadge = document.getElementById('stateBadge');
+    const clientIdDisplay = document.getElementById('clientIdDisplay');
+    const btnOn = document.getElementById('btnOn');
+    const btnOff = document.getElementById('btnOff');
+    const topicInput = document.getElementById('topicInput');
+    const subStatus = document.getElementById('subStatus');
+    const logContainer = document.getElementById('logContainer');
+    const clearLogBtn = document.getElementById('clearLog');
+
+    // Estado interno
+    let client = null;
+    let currentTopic = topicInput.value.trim();
+    let isConnected = false;
+    let ledState = 0; // 0 = off, 1 = on
+    let clientId = '';
+    let messageCount = 0;
+
+    // Funções de UI
+    function setStatus(level, message) {
+      statusDot.className = 'status-dot';
+      if (level === 'connecting') {
+        statusDot.classList.add('pulsing');
+        statusDot.style.background = '#f5b042';
+        statusDot.style.boxShadow = '0 0 6px rgba(245, 176, 66, 0.5)';
+        statusText.textContent = message || 'Sincronizando...';
+      } else if (level === 'online') {
+        statusDot.classList.remove('pulsing');
+        statusDot.style.background = '#20b882';
+        statusDot.style.boxShadow = '0 0 12px #20b882aa';
+        statusText.textContent = message || 'Sistema Online';
+        subStatus.textContent = '✓ assinado';
+        subStatus.style.opacity = '0.7';
+      } else if (level === 'offline') {
+        statusDot.classList.remove('pulsing');
+        statusDot.style.background = '#d65b5b';
+        statusDot.style.boxShadow = '0 0 8px #d65b5baa';
+        statusText.textContent = message || 'Desconectado';
+        subStatus.textContent = '✗ desconectado';
+        subStatus.style.opacity = '0.4';
+      }
+      const enable = (level === 'online');
+      btnOn.classList.toggle('enabled', enable);
+      btnOff.classList.toggle('enabled', enable);
+      btnOn.disabled = !enable;
+      btnOff.disabled = !enable;
+    }
+
+    function updateLedVisual(state) {
+      if (state === 1) {
+        ledCircle.classList.add('active');
+        ledLabel.textContent = 'Dispositivo Ativo';
+        ledLabel.classList.add('active');
+        ledStateDisplay.innerHTML = `<span>Ligado</span><span class="highlight" style="color:#1b8cff;">ON</span>`;
+        stateBadge.textContent = 'ON';
+        stateBadge.style.color = '#1b8cff';
+      } else {
+        ledCircle.classList.remove('active');
+        ledLabel.textContent = 'Dispositivo Inativo';
+        ledLabel.classList.remove('active');
+        ledStateDisplay.innerHTML = `<span>Desligado</span><span class="highlight">OFF</span>`;
+        stateBadge.textContent = 'OFF';
+        stateBadge.style.color = '';
+      }
+      ledState = state;
+    }
+
+    // Log de mensagens
+    function addLogEntry(type, message, topic = '') {
+      const time = new Date().toLocaleTimeString('pt-BR', { hour12: false });
+      const entry = document.createElement('div');
+      entry.className = 'log-entry';
+      
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'time';
+      timeSpan.textContent = time;
+      
+      const msgSpan = document.createElement('span');
+      msgSpan.className = 'msg';
+      
+      if (type === 'publish') {
+        msgSpan.classList.add('publish');
+        msgSpan.textContent = `📤 Publicado: "${message}" → ${topic || currentTopic}`;
+      } else if (type === 'receive') {
+        msgSpan.classList.add('receive');
+        msgSpan.textContent = `📥 Recebido: "${message}" de ${topic || currentTopic}`;
+      } else if (type === 'system') {
+        msgSpan.textContent = `⚙️ ${message}`;
+        msgSpan.style.opacity = '0.6';
+      } else {
+        msgSpan.textContent = message;
+      }
+      
+      entry.appendChild(timeSpan);
+      entry.appendChild(msgSpan);
+      
+      // Remove o placeholder se existir
+      const placeholder = logContainer.querySelector('.log-entry .msg[style*="opacity:0.4"]');
+      if (placeholder && logContainer.children.length <= 1) {
+        logContainer.innerHTML = '';
+      }
+      
+      logContainer.appendChild(entry);
+      logContainer.scrollTop = logContainer.scrollHeight;
+      
+      // Limita o número de entradas
+      while (logContainer.children.length > 50) {
+        logContainer.removeChild(logContainer.firstChild);
+      }
+    }
+
+    function clearLog() {
+      logContainer.innerHTML = '';
+      addLogEntry('system', 'Log limpo');
+    }
+
+    // Callback de mensagem MQTT
+    function onMessageArrived(message) {
+      const payload = message.payloadString.trim();
+      console.log('[MQTT] Mensagem recebida:', payload, 'do tópico:', message.destinationName);
+      
+      addLogEntry('receive', payload, message.destinationName);
+      messageCount++;
+      
+      if (payload === '1') {
+        updateLedVisual(1);
+      } else if (payload === '0') {
+        updateLedVisual(0);
+      } else {
+        console.warn('[MQTT] Payload não reconhecido:', payload);
+      }
+    }
+
+    // Função de conexão MQTT
+    function connectMQTT(topic) {
+      if (client) {
+        try {
+          client.disconnect();
+        } catch (e) { /* ignore */ }
+        client = null;
+      }
+
+      clientId = 'web_' + Math.random().toString(16).substr(2, 10) + '_' + Date.now().toString(36);
+      clientIdDisplay.textContent = clientId;
+      
+      const host = 'broker.hivemq.com';
+      const port = 8884;
+      const path = '/mqtt';
+
+      client = new Paho.MQTT.Client(host, port, path, clientId);
+      
+      // Callbacks
+      client.onConnectionLost = function(responseObject) {
+        console.warn('[MQTT] Conexão perdida:', responseObject);
+        isConnected = false;
+        setStatus('offline', 'Reconectando...');
+        addLogEntry('system', 'Conexão perdida, tentando reconectar...');
+        setTimeout(() => {
+          if (client && !client.isConnected()) {
+            connectMQTT(currentTopic);
+          }
+        }, 3000);
+      };
+
+      client.onMessageArrived = onMessageArrived;
+
+      const options = {
+        useSSL: true,
+        timeout: 5,
+        onSuccess: function() {
+          console.log('[MQTT] Conectado com sucesso.');
+          isConnected = true;
+          setStatus('online', 'Sistema Online');
+          addLogEntry('system', 'Conectado ao broker HiveMQ');
+          subscribeToTopic(currentTopic);
+        },
+        onFailure: function(err) {
+          console.error('[MQTT] Falha na conexão:', err);
+          isConnected = false;
+          setStatus('offline', 'Falha na conexão');
+          addLogEntry('system', 'Falha na conexão: ' + (err.errorMessage || 'erro desconhecido'));
+          setTimeout(() => {
+            if (client && !client.isConnected()) {
+              connectMQTT(currentTopic);
+            }
+          }, 5000);
+        }
+      };
+
+      setStatus('connecting', 'Conectando...');
+      addLogEntry('system', 'Iniciando conexão com broker...');
+      client.connect(options);
+    }
+
+    // Inscrever no tópico
+    function subscribeToTopic(topic) {
+      if (!client || !client.isConnected()) {
+        console.warn('[MQTT] Cliente não conectado para inscrição.');
+        return;
+      }
+      try {
+        client.subscribe(topic, {
+          onSuccess: function() {
+            console.log('[MQTT] Inscrito no tópico:', topic);
+            subStatus.textContent = '✓ assinado';
+            subStatus.style.opacity = '0.7';
+            addLogEntry('system', `Inscrito no tópico: ${topic}`);
+          },
+          onFailure: function(err) {
+            console.error('[MQTT] Falha ao inscrever:', err);
+            subStatus.textContent = '✗ erro';
+            subStatus.style.opacity = '0.4';
+            addLogEntry('system', `Erro ao inscrever: ${err.errorMessage || 'erro'}`);
+          }
+        });
+      } catch (e) {
+        console.error('[MQTT] Erro ao inscrever:', e);
+      }
+    }
+
+    // Desinscrever do tópico
+    function unsubscribeFromTopic(topic) {
+      if (!client || !client.isConnected()) return;
+      try {
+        client.unsubscribe(topic, {
+          onSuccess: function() {
+            console.log('[MQTT] Desinscrito do tópico:', topic);
+            addLogEntry('system', `Desinscrito do tópico: ${topic}`);
+          },
+          onFailure: function(err) {
+            console.warn('[MQTT] Falha ao desinscrever:', err);
+          }
+        });
+      } catch (e) {
+        console.error('[MQTT] Erro ao desinscrever:', e);
+      }
+    }
+
+    // Publicar mensagem
+    function publishCommand(value) {
+      if (!client || !client.isConnected()) {
+        console.warn('[MQTT] Cliente não conectado. Comando não enviado.');
+        setStatus('offline', 'Offline — tente novamente');
+        addLogEntry('system', 'Tentativa de publicação falhou (offline)');
+        return;
+      }
+      const msg = new Paho.MQTT.Message(String(value));
+      msg.destinationName = currentTopic;
+      msg.qos = 1;
+      client.send(msg);
+      console.log('[MQTT] Publicado:', value, 'no tópico:', currentTopic);
+      addLogEntry('publish', value, currentTopic);
+    }
+
+    // Tratamento de mudança de tópico
+    function handleTopicChange(newTopic) {
+      const trimmed = newTopic.trim();
+      if (!trimmed) {
+        const fallback = 'gerry_sanchez_led_exclusivo/arduino';
+        topicInput.value = fallback;
+        currentTopic = fallback;
+        console.warn('[MQTT] Tópico vazio, revertido para:', fallback);
+        if (client && client.isConnected()) {
+          subscribeToTopic(currentTopic);
+        }
+        return;
+      }
+
+      if (trimmed !== currentTopic) {
+        if (client && client.isConnected()) {
+          unsubscribeFromTopic(currentTopic);
+        }
+        currentTopic = trimmed;
+        if (client && client.isConnected()) {
+          subscribeToTopic(currentTopic);
+        }
+        console.log('[MQTT] Tópico alterado para:', currentTopic);
+        addLogEntry('system', `Tópico alterado para: ${currentTopic}`);
+      }
+    }
+
+    // Inicialização
+    function init() {
+      // Evento de mudança no input
+      let topicTimeout = null;
+      topicInput.addEventListener('input', function(e) {
+        clearTimeout(topicTimeout);
+        topicTimeout = setTimeout(() => {
+          const newVal = e.target.value;
+          handleTopicChange(newVal);
+        }, 400);
+      });
+
+      // Eventos dos botões
+      btnOn.addEventListener('click', function() {
+        if (isConnected) {
+          publishCommand('1');
+        } else {
+          setStatus('offline', 'Reconectando...');
+          connectMQTT(currentTopic);
+        }
+      });
+
+      btnOff.addEventListener('click', function() {
+        if (isConnected) {
+          publishCommand('0');
+        } else {
+          setStatus('offline', 'Reconectando...');
+          connectMQTT(currentTopic);
+        }
+      });
+
+      // Limpar log
+      clearLogBtn.addEventListener('click', clearLog);
+
+      // Inicializa status
+      setStatus('connecting', 'Inicializando...');
+      updateLedVisual(0);
+      addLogEntry('system', 'Dashboard IoT inicializado');
+      
+      // Conecta
+      connectMQTT(currentTopic);
+    }
+
+    // Aguardar carregamento total
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+
+    // Expor para debug
+    window.__debugMqtt = {
+      client: () => client,
+      publish: publishCommand,
+      topic: () => currentTopic,
+      reconnect: () => connectMQTT(currentTopic),
+      log: addLogEntry
+    };
+
+  })();
+</script>
+</body>
+</html>

@@ -280,29 +280,24 @@
       font-weight: 500;
     }
 
-    /* Botões */
-    .action-buttons {
+    /* Botão Único */
+    .single-button-container {
       display: flex;
-      gap: 1rem;
-      margin-top: 0.5rem;
       justify-content: center;
-      flex-wrap: wrap;
+      margin-top: 0.5rem;
     }
 
-    .btn {
-      flex: 1;
-      min-width: 120px;
-      padding: 0.9rem 1.2rem;
+    .btn-toggle {
+      min-width: 200px;
+      padding: 1rem 2rem;
       border-radius: 60px;
       border: none;
-      font-size: 1rem;
-      font-weight: 550;
-      letter-spacing: 0.4px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
       color: #fff;
-      background: #b0c8dd;
-      box-shadow: 0 4px 12px rgba(0, 20, 40, 0.04);
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: all 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2);
       transform: scale(1);
       opacity: 0.7;
       pointer-events: none;
@@ -311,41 +306,68 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 0.5rem;
+      gap: 0.8rem;
+      position: relative;
+      overflow: hidden;
     }
 
-    .btn.enabled {
+    .btn-toggle.enabled {
       opacity: 1;
       pointer-events: auto;
       cursor: pointer;
     }
 
-    .btn:active {
+    .btn-toggle:active {
       transform: scale(0.95);
     }
 
-    .btn-on {
+    .btn-toggle .btn-icon {
+      font-size: 1.3rem;
+      transition: transform 0.3s ease;
+    }
+
+    .btn-toggle:hover .btn-icon {
+      transform: rotate(20deg);
+    }
+
+    /* Estado OFF (Desligado) */
+    .btn-toggle.state-off {
+      background: linear-gradient(145deg, #7a8a9a, #5a6a7a);
+      box-shadow: 0 6px 20px rgba(90, 106, 122, 0.25);
+    }
+
+    .btn-toggle.state-off.enabled:hover {
+      background: linear-gradient(145deg, #8a9aaa, #6a7a8a);
+      box-shadow: 0 8px 24px rgba(90, 106, 122, 0.35);
+      transform: translateY(-2px);
+    }
+
+    /* Estado ON (Ligado) */
+    .btn-toggle.state-on {
       background: linear-gradient(145deg, #3ba07c, #2c8b6a);
-      box-shadow: 0 6px 14px rgba(44, 139, 106, 0.25);
+      box-shadow: 0 6px 20px rgba(44, 139, 106, 0.3);
     }
-    .btn-on.enabled:hover {
+
+    .btn-toggle.state-on.enabled:hover {
       background: linear-gradient(145deg, #48b38b, #2f9b75);
-      box-shadow: 0 8px 18px rgba(44, 139, 106, 0.3);
+      box-shadow: 0 8px 24px rgba(44, 139, 106, 0.4);
+      transform: translateY(-2px);
     }
 
-    .btn-off {
-      background: linear-gradient(145deg, #b07a7a, #9a6464);
-      box-shadow: 0 6px 14px rgba(154, 100, 100, 0.2);
-    }
-    .btn-off.enabled:hover {
-      background: linear-gradient(145deg, #c28a8a, #a86f6f);
-      box-shadow: 0 8px 18px rgba(154, 100, 100, 0.25);
-    }
-
-    .btn:disabled {
-      opacity: 0.5;
+    .btn-toggle .ripple {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.3);
+      transform: scale(0);
+      animation: ripple-anim 0.6s ease-out;
       pointer-events: none;
-      filter: grayscale(0.2);
+    }
+
+    @keyframes ripple-anim {
+      to {
+        transform: scale(4);
+        opacity: 0;
+      }
     }
 
     /* Log de mensagens */
@@ -462,10 +484,10 @@
         width: 100px;
         height: 100px;
       }
-      .btn {
-        min-width: 90px;
-        padding: 0.7rem 0.8rem;
-        font-size: 0.9rem;
+      .btn-toggle {
+        min-width: 150px;
+        padding: 0.8rem 1.5rem;
+        font-size: 1rem;
       }
     }
 
@@ -539,10 +561,12 @@
     <span class="led-label" id="ledLabel">Dispositivo Inativo</span>
   </div>
 
-  <!-- Botões -->
-  <div class="action-buttons">
-    <button class="btn btn-on" id="btnOn">🔛 LIGAR</button>
-    <button class="btn btn-off" id="btnOff">⏻ DESLIGAR</button>
+  <!-- Botão Único Toggle -->
+  <div class="single-button-container">
+    <button class="btn-toggle state-off" id="btnToggle">
+      <span class="btn-icon">⏻</span>
+      <span id="btnToggleText">LIGAR</span>
+    </button>
   </div>
 
   <!-- Log de mensagens -->
@@ -572,12 +596,12 @@
     const ledStateDisplay = document.getElementById('ledStateDisplay');
     const stateBadge = document.getElementById('stateBadge');
     const clientIdDisplay = document.getElementById('clientIdDisplay');
-    const btnOn = document.getElementById('btnOn');
-    const btnOff = document.getElementById('btnOff');
     const topicInput = document.getElementById('topicInput');
     const subStatus = document.getElementById('subStatus');
     const logContainer = document.getElementById('logContainer');
     const clearLogBtn = document.getElementById('clearLog');
+    const btnToggle = document.getElementById('btnToggle');
+    const btnToggleText = document.getElementById('btnToggleText');
 
     // Estado interno
     let client = null;
@@ -586,6 +610,7 @@
     let ledState = 0; // 0 = off, 1 = on
     let clientId = '';
     let messageCount = 0;
+    let isWaitingForResponse = false;
 
     // Funções de UI
     function setStatus(level, message) {
@@ -611,10 +636,8 @@
         subStatus.style.opacity = '0.4';
       }
       const enable = (level === 'online');
-      btnOn.classList.toggle('enabled', enable);
-      btnOff.classList.toggle('enabled', enable);
-      btnOn.disabled = !enable;
-      btnOff.disabled = !enable;
+      btnToggle.classList.toggle('enabled', enable);
+      btnToggle.disabled = !enable;
     }
 
     function updateLedVisual(state) {
@@ -625,6 +648,11 @@
         ledStateDisplay.innerHTML = `<span>Ligado</span><span class="highlight" style="color:#1b8cff;">ON</span>`;
         stateBadge.textContent = 'ON';
         stateBadge.style.color = '#1b8cff';
+        
+        // Atualiza botão para OFF
+        btnToggle.className = 'btn-toggle state-on enabled';
+        btnToggleText.textContent = 'DESLIGAR';
+        btnToggle.querySelector('.btn-icon').textContent = '⏻';
       } else {
         ledCircle.classList.remove('active');
         ledLabel.textContent = 'Dispositivo Inativo';
@@ -632,8 +660,30 @@
         ledStateDisplay.innerHTML = `<span>Desligado</span><span class="highlight">OFF</span>`;
         stateBadge.textContent = 'OFF';
         stateBadge.style.color = '';
+        
+        // Atualiza botão para ON
+        btnToggle.className = 'btn-toggle state-off enabled';
+        btnToggleText.textContent = 'LIGAR';
+        btnToggle.querySelector('.btn-icon').textContent = '⏻';
       }
       ledState = state;
+      isWaitingForResponse = false;
+    }
+
+    // Efeito ripple no botão
+    function createRipple(event) {
+      const button = event.currentTarget;
+      const ripple = document.createElement('span');
+      ripple.className = 'ripple';
+      const rect = button.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height);
+      const x = event.clientX - rect.left - size / 2;
+      const y = event.clientY - rect.top - size / 2;
+      ripple.style.width = ripple.style.height = size + 'px';
+      ripple.style.left = x + 'px';
+      ripple.style.top = y + 'px';
+      button.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 600);
     }
 
     // Log de mensagens
@@ -665,7 +715,6 @@
       entry.appendChild(timeSpan);
       entry.appendChild(msgSpan);
       
-      // Remove o placeholder se existir
       const placeholder = logContainer.querySelector('.log-entry .msg[style*="opacity:0.4"]');
       if (placeholder && logContainer.children.length <= 1) {
         logContainer.innerHTML = '';
@@ -674,7 +723,6 @@
       logContainer.appendChild(entry);
       logContainer.scrollTop = logContainer.scrollHeight;
       
-      // Limita o número de entradas
       while (logContainer.children.length > 50) {
         logContainer.removeChild(logContainer.firstChild);
       }
@@ -720,7 +768,6 @@
 
       client = new Paho.MQTT.Client(host, port, path, clientId);
       
-      // Callbacks
       client.onConnectionLost = function(responseObject) {
         console.warn('[MQTT] Conexão perdida:', responseObject);
         isConnected = false;
@@ -763,7 +810,6 @@
       client.connect(options);
     }
 
-    // Inscrever no tópico
     function subscribeToTopic(topic) {
       if (!client || !client.isConnected()) {
         console.warn('[MQTT] Cliente não conectado para inscrição.');
@@ -789,7 +835,6 @@
       }
     }
 
-    // Desinscrever do tópico
     function unsubscribeFromTopic(topic) {
       if (!client || !client.isConnected()) return;
       try {
@@ -815,19 +860,34 @@
         addLogEntry('system', 'Tentativa de publicação falhou (offline)');
         return;
       }
+      
+      if (isWaitingForResponse) {
+        addLogEntry('system', 'Aguardando resposta do broker...');
+        return;
+      }
+      
       const msg = new Paho.MQTT.Message(String(value));
       msg.destinationName = currentTopic;
       msg.qos = 1;
       client.send(msg);
       console.log('[MQTT] Publicado:', value, 'no tópico:', currentTopic);
       addLogEntry('publish', value, currentTopic);
+      isWaitingForResponse = true;
+      
+      // Timeout de segurança caso a resposta não chegue
+      setTimeout(() => {
+        if (isWaitingForResponse) {
+          isWaitingForResponse = false;
+          addLogEntry('system', '⚠️ Timeout: resposta não recebida, verificando estado...');
+        }
+      }, 5000);
     }
 
     // Tratamento de mudança de tópico
     function handleTopicChange(newTopic) {
       const trimmed = newTopic.trim();
       if (!trimmed) {
-        const fallback = 'Raul.Renan';
+        const fallback = 'gerry_sanchez_led_exclusivo/arduino';
         topicInput.value = fallback;
         currentTopic = fallback;
         console.warn('[MQTT] Tópico vazio, revertido para:', fallback);
@@ -850,6 +910,21 @@
       }
     }
 
+    // Toggle do botão
+    function handleToggle() {
+      if (!isConnected) {
+        setStatus('offline', 'Reconectando...');
+        connectMQTT(currentTopic);
+        return;
+      }
+      
+      if (ledState === 0) {
+        publishCommand('1');
+      } else {
+        publishCommand('0');
+      }
+    }
+
     // Inicialização
     function init() {
       // Evento de mudança no input
@@ -862,24 +937,9 @@
         }, 400);
       });
 
-      // Eventos dos botões
-      btnOn.addEventListener('click', function() {
-        if (isConnected) {
-          publishCommand('1');
-        } else {
-          setStatus('offline', 'Reconectando...');
-          connectMQTT(currentTopic);
-        }
-      });
-
-      btnOff.addEventListener('click', function() {
-        if (isConnected) {
-          publishCommand('0');
-        } else {
-          setStatus('offline', 'Reconectando...');
-          connectMQTT(currentTopic);
-        }
-      });
+      // Evento do botão toggle
+      btnToggle.addEventListener('click', handleToggle);
+      btnToggle.addEventListener('click', createRipple);
 
       // Limpar log
       clearLogBtn.addEventListener('click', clearLog);
@@ -906,7 +966,8 @@
       publish: publishCommand,
       topic: () => currentTopic,
       reconnect: () => connectMQTT(currentTopic),
-      log: addLogEntry
+      log: addLogEntry,
+      state: () => ledState
     };
 
   })();
